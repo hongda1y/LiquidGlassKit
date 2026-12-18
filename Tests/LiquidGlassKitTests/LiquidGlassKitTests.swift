@@ -478,3 +478,61 @@ struct StaticGlassTests {
         #expect(appearance.usesLiveBlur == false)
     }
 }
+
+@Suite("Glass shape kind and shadow image")
+@MainActor
+struct GlassShapeKindTests {
+    @Test func readsKindFromTheShapeType() {
+        let size = CGSize(width: 120, height: 44)
+        #expect(GlassShapeKind.of(Capsule(), size: size) == .capsule)
+        #expect(GlassShapeKind.of(Circle(), size: size) == .circle)
+        #expect(GlassShapeKind.of(RoundedRectangle(cornerRadius: 12), size: size) == .roundedRect(radius: 12))
+        #expect(GlassShapeKind.of(Rectangle(), size: size) == .other)
+    }
+
+    @Test func typeErasedCapsuleIsStillACapsule() {
+        let size = CGSize(width: 120, height: 44)
+        #expect(GlassShapeKind.of(AnyShape(Capsule()), size: size) == .capsule)
+        #expect(GlassShapeKind.of(AnyShape(Capsule()), size: .zero) == .other)
+    }
+
+    @Test func cornerRadiusNeverPassesHalfTheShortSide() {
+        let size = CGSize(width: 200, height: 40)
+        #expect(GlassShapeKind.capsule.cornerRadius(for: size) == 20)
+        #expect(GlassShapeKind.roundedRect(radius: 12).cornerRadius(for: size) == 12)
+        #expect(GlassShapeKind.roundedRect(radius: 99).cornerRadius(for: size) == 20)
+    }
+
+    @Test func shadowImageIsCachedPerWholePointRadius() {
+        let first = GlassShadowImage.rendered(cornerRadius: 22.2, opacity: 0.12, blur: 16, scale: 2)
+        let second = GlassShadowImage.rendered(cornerRadius: 22.9, opacity: 0.12, blur: 16, scale: 2)
+        #expect(first.image === second.image)
+        let other = GlassShadowImage.rendered(cornerRadius: 23, opacity: 0.12, blur: 16, scale: 2)
+        #expect(first.image !== other.image)
+    }
+
+    @Test func shadowImageStretchesAroundAOnePointMiddle() {
+        let shadow = GlassShadowImage.rendered(cornerRadius: 10, opacity: 0.2, blur: 8, scale: 2)
+        #expect(shadow.image.size.width == shadow.capInset * 2 + 1)
+        #expect(abs(shadow.outset - CGFloat(8 * 2 + 4)) < 0.001)
+    }
+
+    /// The shadow falls below the glass (like SwiftUI's `y: 4`), and the glass's own area is clear.
+    @Test func shadowFallsDownAndLeavesTheGlassClear() throws {
+        let shadow = GlassShadowImage.rendered(cornerRadius: 20, opacity: 0.5, blur: 6, offsetY: 4, scale: 1)
+        let cgImage = try #require(shadow.image.cgImage)
+        let width = cgImage.width, height = cgImage.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let context = try #require(CGContext(
+            data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        // Row 0 of `pixels` is the image's top.
+        func alpha(_ x: Int, _ y: Int) -> UInt8 { pixels[(y * width + x) * 4 + 3] }
+        let middle = width / 2
+        let glassTop = Int(shadow.outset), glassBottom = height - Int(shadow.outset) - 1
+        #expect(alpha(middle, height / 2) == 0)
+        #expect(alpha(middle, glassBottom + 4) > alpha(middle, glassTop - 4))
+    }
+}

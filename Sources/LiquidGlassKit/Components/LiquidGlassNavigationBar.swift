@@ -451,23 +451,34 @@ struct BarButtonGlass<S: Shape>: View {
     let shape: S
     let isDark: Bool
     let isPressed: Bool
+    /// The glass's size and outline kind: known kinds get the cached shadow image (no live shadow pass).
+    var size: CGSize = .zero
+    var kind: GlassShapeKind = .other
 
     var body: some View {
         ZStack {
             shape.fill(Color(uiColor: BarButtonLook.fill(isDark: isDark)))
-            shape.fill(Color(uiColor: BarButtonLook.pressGlow(isDark: isDark)))
-                .opacity(isPressed ? 1 : 0)
             // A 2 pt stroke clipped to the shape: a 1 pt rim just inside the edge.
             shape.stroke(Color(uiColor: BarButtonLook.rim(isDark: isDark)), lineWidth: 2)
         }
+        // Clipped inside one bitmap, drawn once, instead of a mask.
         .clipShape(shape)
+        .drawingGroup()
+        .overlay(shape.fill(Color(uiColor: BarButtonLook.pressGlow(isDark: isDark))).opacity(isPressed ? 1 : 0))
         .overlay(shape.stroke(Color(uiColor: BarButtonLook.outline(isDark: isDark)), lineWidth: 0.5))
-        .shadow(
-            color: .black.opacity(BarButtonLook.shadowOpacity),
-            radius: BarButtonLook.shadowRadius / 2,
-            x: 0,
-            y: BarButtonLook.shadowY
-        )
+        .background { shadow }
+    }
+
+    @ViewBuilder
+    private var shadow: some View {
+        if kind.isKnown {
+            GlassShadowImageView(kind: kind, size: size, opacity: BarButtonLook.shadowOpacity,
+                                 radius: BarButtonLook.shadowRadius / 2, offsetY: BarButtonLook.shadowY)
+        } else {
+            shape.fill(Color.black)
+                .shadow(color: .black.opacity(BarButtonLook.shadowOpacity),
+                        radius: BarButtonLook.shadowRadius / 2, x: 0, y: BarButtonLook.shadowY)
+        }
     }
 }
 

@@ -5,9 +5,11 @@ import SwiftUI
 /// Layers, back to front: outer shadow · partial blur · surface (sheen fill, tint, edge glow, rim) ·
 /// press glow · touch light.
 ///
-/// Speed: the shadow and the surface never change while you scroll, so each is drawn once into a
-/// bitmap (`drawingGroup`) instead of being recomposited with masks and blurs every frame. The edge
-/// glow is built from stacked strokes, not a live blur. Only the system blur samples what's behind.
+/// Speed: nothing is masked. For capsules, circles and rounded rectangles (almost all glass) UIKit
+/// rounds the blur itself and the shadow is a cached image stretched to size (`GlassShadowImage`), so
+/// resizing glass draws nothing new. The surface is clipped inside its own bitmap (`drawingGroup`),
+/// built from stacked strokes, not a live blur. Only the system blur samples what's behind, and static
+/// glass (`LiquidGlass.liveBlur(false)`) has none.
 struct CustomGlassBackground<S: Shape>: View {
     let glass: LiquidGlass
     let shape: S
@@ -26,20 +28,15 @@ struct CustomGlassBackground<S: Shape>: View {
         } else if appearance.usesSolidFallback {
             solidFallback
         } else if glass.usesBarLook {
-            BarButtonGlass(shape: shape, isDark: colorScheme == .dark, isPressed: isTouching)
+            BarButtonGlass(shape: shape, isDark: colorScheme == .dark, isPressed: isTouching, size: size, kind: kind)
                 .allowsHitTesting(false)
         } else {
             layeredGlass
         }
     }
 
-    /// Whether the shape is a capsule or circle, so the blur can round itself (see `PartialBlurView`).
-    private var isCapsuleShape: Bool {
-        guard size.width > 0, size.height > 0 else { return false }
-        let rect = CGRect(origin: .zero, size: size)
-        let path = shape.path(in: rect)
-        return path == Capsule().path(in: rect) || path == Circle().path(in: rect)
-    }
+    /// The outline's kind: known kinds need no masks (see the type's note).
+    private var kind: GlassShapeKind { GlassShapeKind.of(shape, size: size) }
 
     // MARK: Solid (Reduce Transparency)
 
@@ -56,10 +53,30 @@ struct CustomGlassBackground<S: Shape>: View {
 
     // MARK: Layered glass
 
+    @ViewBuilder
     private var layeredGlass: some View {
+        let kind = self.kind
+        if kind.isKnown {
+            glassLayers(kind: kind)
+                .background(GlassShadowImageView(
+                    kind: kind, size: size, opacity: appearance.shadowOpacity, radius: appearance.shadowRadius
+                ))
+                .allowsHitTesting(false)
+        } else {
+            // Any other outline: the blur needs SwiftUI's clip.
+            glassLayers(kind: kind)
+                .clipShape(shape)
+                .background(
+                    GlassShadow(shape: shape, opacity: appearance.shadowOpacity, radius: appearance.shadowRadius)
+                )
+                .allowsHitTesting(false)
+        }
+    }
+
+    private func glassLayers(kind: GlassShapeKind) -> some View {
         ZStack {
             if appearance.usesLiveBlur {
-                PartialBlurView(style: blurStyle, intensity: appearance.blurIntensity, isCapsule: isCapsuleShape)
+                PartialBlurView(style: blurStyle, intensity: appearance.blurIntensity, outline: kind)
             }
             GlassSurface(
                 shape: shape,
@@ -67,6 +84,8 @@ struct CustomGlassBackground<S: Shape>: View {
                 tint: tintStyle,
                 band: GlassAppearance.edgeBand(for: size, preferred: appearance.edgeBandWidth)
             )
+            // Clipped inside the bitmap: the half of each stroke outside the outline goes, with no mask.
+            .clipShape(shape)
             .drawingGroup()
             if glass.isInteractive {
                 shape
@@ -75,11 +94,6 @@ struct CustomGlassBackground<S: Shape>: View {
                 touchLight
             }
         }
-        .clipShape(shape)
-        .background(
-            GlassShadow(shape: shape, opacity: appearance.shadowOpacity, radius: appearance.shadowRadius)
-        )
-        .allowsHitTesting(false)
     }
 
     /// The tint colour, or the environment's `.tint(…)` for prominent buttons.
@@ -107,6 +121,9 @@ struct CustomGlassBackground<S: Shape>: View {
                 endRadius: max(size.width, size.height) * 0.6
             )
             .transaction { $0.animation = nil }
+            // Clipped inside its own bitmap (redrawn only while a finger moves), not by a mask.
+            .clipShape(shape)
+            .drawingGroup()
             .opacity(isTouching ? 1 : 0)
         }
     }

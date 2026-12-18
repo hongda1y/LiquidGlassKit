@@ -255,8 +255,13 @@ public struct LiquidGlassScrollEdge: View {
                     .mask(Self.fade(stops: [(0, 0), (0.4, 0.8), (1, 1)]))
             }
             // A light wash of the background colour, strongest at the screen edge, like the system.
-            Color(uiColor: .systemBackground)
-                .mask(Self.fade(stops: [(0, 0), (1, reduceTransparency ? 0.9 : 0.5)]))
+            // A gradient of the colour itself, not a masked colour: no extra drawing pass.
+            LinearGradient(
+                colors: [Color(uiColor: .systemBackground).opacity(0),
+                         Color(uiColor: .systemBackground).opacity(reduceTransparency ? 0.9 : 0.5)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
         }
     }
 

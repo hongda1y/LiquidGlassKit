@@ -11,37 +11,41 @@ import UIKit
 struct PartialBlurView: UIViewRepresentable {
     var style: UIBlurEffect.Style
     var intensity: CGFloat
-    /// Rounds the blur itself into a capsule (or circle). SwiftUI's `clipShape` doesn't reach a UIKit
-    /// view everywhere: in a navigation bar button on iOS 16–18 the blur showed as a square.
-    var isCapsule = false
+    /// Rounds the blur itself to the glass's outline (capsule, circle, rounded rectangle), so no SwiftUI
+    /// clip (a mask: an extra drawing pass every frame) is needed. `.other`: not rounded.
+    var outline: GlassShapeKind = .other
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> UIVisualEffectView {
         let view = CapsuleBlurView(effect: nil)
         view.isUserInteractionEnabled = false
-        view.isCapsule = isCapsule
+        view.outline = outline
         context.coordinator.attach(to: view)
         context.coordinator.configure(style: style, intensity: intensity, force: true)
         return view
     }
 
     func updateUIView(_ uiView: UIVisualEffectView, context: Context) {
-        (uiView as? CapsuleBlurView)?.isCapsule = isCapsule
+        (uiView as? CapsuleBlurView)?.outline = outline
         context.coordinator.configure(style: style, intensity: intensity, force: false)
     }
 
-    /// Keeps its corner radius at half its short side when `isCapsule`, through any resize.
+    /// Keeps its corners matching `outline` through any resize. UIKit rounds a visual effect view's
+    /// backdrop itself, which costs far less than a mask.
     final class CapsuleBlurView: UIVisualEffectView {
-        var isCapsule = false {
-            didSet { if isCapsule != oldValue { setNeedsLayout() } }
+        var outline: GlassShapeKind = .other {
+            didSet { if outline != oldValue { setNeedsLayout() } }
         }
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            layer.cornerRadius = isCapsule ? min(bounds.width, bounds.height) / 2 : 0
-            layer.cornerCurve = .circular
-            clipsToBounds = isCapsule
+            let radius = outline.cornerRadius(for: bounds.size)
+            if layer.cornerRadius != radius { layer.cornerRadius = radius }
+            let curve: CALayerCornerCurve = outline.usesContinuousCorners ? .continuous : .circular
+            if layer.cornerCurve != curve { layer.cornerCurve = curve }
+            let clips = outline.isKnown
+            if clipsToBounds != clips { clipsToBounds = clips }
         }
     }
 
