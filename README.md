@@ -547,9 +547,7 @@ draws nothing (keeps its height): the system scroll edge effect does it.
 
 ## Next
 
-- Alerts: not yet compared with iOS 26 recordings (text alignment, button colours, dimming, springs
-  are first guesses in `LiquidGlassAlertLook`); the keyboard with an alert text field and rotation
-  while open aren't checked. The `CustomAlert` alerts could move to the glass alert.
+- Alerts: the keyboard with an alert text field and rotation while open aren't checked.
 - Menus: rotating with a menu open leaves it where the button was. A row whose label is plain `Text`
   has no icon column, so it doesn't line up with `Label` rows (the Leave filter's checkmark row).
 - Container: content inside it that should sit *behind* the glass is now in front of it; the merged
@@ -567,6 +565,9 @@ SomeScreen().liquidGlassRendering(.custom)
 ```
 
 ## Trying it
+
+How components are matched to iOS 26, measured and published — and the roadmap — is in
+[Docs/PROCESS.md](Docs/PROCESS.md); the measuring scripts are in `Tools/`.
 
 Run the [example app](#example-app). Or open `Package.swift` in Xcode, pick an iOS simulator, and open
 `Sources/LiquidGlassKit/Demo/LiquidGlassDemoView.swift`: its previews show every variant in light and

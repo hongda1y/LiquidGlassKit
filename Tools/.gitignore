@@ -1,0 +1,4 @@
+# Compiled tools stay local; only the sources are kept.
+*
+!*.swift
+!.gitignore
