@@ -12,6 +12,8 @@ public struct GlassAppearance: Equatable {
     public var isVisible: Bool
     /// Reduce Transparency is on: a solid fill replaces the blur.
     public var usesSolidFallback: Bool
+    /// Whether a live blur is drawn behind the glass (`false`: a static frosted fill, see `LiquidGlass.liveBlur`).
+    public var usesLiveBlur: Bool
     /// How much of the system ultra-thin material to apply, 0…1 (a low value keeps the glass see-through).
     public var blurIntensity: CGFloat
     /// White level of the fill laid over the blur (1 = white, 0 = black).
@@ -57,14 +59,34 @@ public struct GlassAppearance: Equatable {
             appearance.fillOpacity = min(1, appearance.fillOpacity + 0.15)
             appearance.outlineOpacity = min(1, appearance.outlineOpacity + 0.1)
         }
+        if glass.usesLiveBlur == false {
+            appearance.applyStaticFill(isDark: isDark, isTinted: glass.isTinted)
+        }
         if reduceTransparency {
             appearance.usesSolidFallback = true
+            appearance.usesLiveBlur = false
             appearance.blurIntensity = 0
         }
         if glass.variant == .identity {
             appearance = .hidden
         }
         return appearance
+    }
+
+    /// Fill strengths for glass with no live blur: with nothing frosting the background, the fill does
+    /// it, close to the bar buttons' look (`BarButtonLook`), so text on it stays readable.
+    public static let staticFillOpacityLight: Double = 0.78
+    public static let staticFillOpacityDark: Double = 0.82
+    public static let staticFillWhiteDark: Double = 0.2
+
+    mutating func applyStaticFill(isDark: Bool, isTinted: Bool) {
+        usesLiveBlur = false
+        blurIntensity = 0
+        fillWhite = isDark ? Self.staticFillWhiteDark : 1
+        let frost = isDark ? Self.staticFillOpacityDark : Self.staticFillOpacityLight
+        // Under a tint the frost is only the base a light tint (a 12 % badge colour) sits on; a strong
+        // tint (prominent buttons) covers most of it, so half is enough not to wash the colour out.
+        fillOpacity = isTinted ? frost * 0.5 : frost
     }
 
     /// Maps a touch location to a point inside the glass, clamped to its bounds; the centre for an empty size.
@@ -91,7 +113,7 @@ public struct GlassAppearance: Equatable {
     }
 
     static let hidden = GlassAppearance(
-        isVisible: false, usesSolidFallback: false, blurIntensity: 0, fillWhite: 1, fillOpacity: 0,
+        isVisible: false, usesSolidFallback: false, usesLiveBlur: false, blurIntensity: 0, fillWhite: 1, fillOpacity: 0,
         tintOpacity: 0, rimOpacity: 0, rimWidth: 0, outlineOpacity: 0, edgeGlowOpacity: 0,
         edgeBandWidth: 0, shadowOpacity: 0, shadowRadius: 0, highlightOpacity: 0, pressGlowOpacity: 0
     )
@@ -101,6 +123,7 @@ public struct GlassAppearance: Equatable {
         return GlassAppearance(
             isVisible: true,
             usesSolidFallback: false,
+            usesLiveBlur: true,
             // Light mode: a weak blur and a strong white fill, so the glass reads white and lets the
             // colours behind show through instead of turning grey.
             blurIntensity: isClear ? 0.1 : (isDark ? 0.42 : 0.22),

@@ -25,6 +25,10 @@ public struct LiquidGlass: Equatable {
     /// Drawn like the bar's back circle (`BarButtonGlass`) instead of the layered glass, so every
     /// bar button below iOS 26 looks the same. Set by `.liquidGlassToolbarButton()`.
     var usesBarLook = false
+    /// Below iOS 26: whether the glass blurs what's behind it live. `nil` lets the place decide: glass
+    /// buttons are static (a frosted fill, no blur: they're small, many and the costliest part of the
+    /// custom glass), everything else blurs. The system glass on iOS 26 ignores it.
+    var usesLiveBlur: Bool?
 
     /// Whether the glass is tinted at all, by a colour or by the environment's tint.
     var isTinted: Bool { tintColor != nil || usesEnvironmentTint }
@@ -43,6 +47,22 @@ public struct LiquidGlass: Equatable {
     public func tint(_ color: Color?) -> LiquidGlass {
         var copy = self
         copy.tintColor = color
+        return copy
+    }
+
+    /// Below iOS 26: `false` draws a static frosted fill instead of blurring what's behind the glass, which
+    /// is much cheaper (no live blur pass). Glass buttons are static unless they ask for `liveBlur(true)`;
+    /// other glass blurs unless it asks for `liveBlur(false)`. No effect on iOS 26's system glass.
+    public func liveBlur(_ isOn: Bool = true) -> LiquidGlass {
+        var copy = self
+        copy.usesLiveBlur = isOn
+        return copy
+    }
+
+    /// Glass placed on a button: static unless the caller chose.
+    var resolvedForButton: LiquidGlass {
+        var copy = self
+        if copy.usesLiveBlur == nil { copy.usesLiveBlur = false }
         return copy
     }
 

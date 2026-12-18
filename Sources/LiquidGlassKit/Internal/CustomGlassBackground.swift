@@ -58,7 +58,9 @@ struct CustomGlassBackground<S: Shape>: View {
 
     private var layeredGlass: some View {
         ZStack {
-            PartialBlurView(style: blurStyle, intensity: appearance.blurIntensity, isCapsule: isCapsuleShape)
+            if appearance.usesLiveBlur {
+                PartialBlurView(style: blurStyle, intensity: appearance.blurIntensity, isCapsule: isCapsuleShape)
+            }
             GlassSurface(
                 shape: shape,
                 appearance: appearance,

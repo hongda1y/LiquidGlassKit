@@ -441,3 +441,40 @@ struct LensControlLayoutTests {
         #expect(LiquidGlassSliderLayout.snapped(1.26, in: 1...2, step: 0.25) == 1.25)
     }
 }
+
+@Suite("Static glass")
+struct StaticGlassTests {
+    @Test func glassBlursLiveByDefault() {
+        let appearance = GlassAppearance.resolve(for: .regular, colorScheme: .light)
+        #expect(appearance.usesLiveBlur)
+        #expect(appearance.blurIntensity > 0)
+    }
+
+    @Test func staticGlassHasNoBlurAndAStrongerFrost() {
+        for scheme in [ColorScheme.light, .dark] {
+            let live = GlassAppearance.resolve(for: .regular, colorScheme: scheme)
+            let still = GlassAppearance.resolve(for: .regular.liveBlur(false), colorScheme: scheme)
+            #expect(still.usesLiveBlur == false)
+            #expect(still.blurIntensity == 0)
+            #expect(still.fillOpacity > live.fillOpacity)
+            #expect(still.rimOpacity == live.rimOpacity)
+        }
+    }
+
+    @Test func staticTintedGlassKeepsItsTint() {
+        let still = GlassAppearance.resolve(for: .regular.tint(.blue).liveBlur(false), colorScheme: .light)
+        #expect(still.tintOpacity > 0.5)
+        #expect(still.fillOpacity < GlassAppearance.staticFillOpacityLight)
+    }
+
+    @Test func buttonsAreStaticUnlessTheyAskForBlur() {
+        #expect(LiquidGlass.regular.resolvedForButton.usesLiveBlur == false)
+        #expect(LiquidGlass.regular.liveBlur(true).resolvedForButton.usesLiveBlur == true)
+    }
+
+    @Test func reduceTransparencyStaysSolid() {
+        let appearance = GlassAppearance.resolve(for: .regular.liveBlur(true), colorScheme: .light, reduceTransparency: true)
+        #expect(appearance.usesSolidFallback)
+        #expect(appearance.usesLiveBlur == false)
+    }
+}

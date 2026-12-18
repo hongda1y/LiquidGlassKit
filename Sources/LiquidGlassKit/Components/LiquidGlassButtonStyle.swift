@@ -137,7 +137,7 @@ private struct LiquidGlassButtonBody: View {
     }
 
     private var glass: LiquidGlass {
-        var glass = LiquidGlass.regular.interactive(isEnabled)
+        var glass = LiquidGlass.regular.interactive(isEnabled).resolvedForButton
         glass.usesBarLook = usesBarLook && prominence == .regular
         if prominence == .prominent {
             if isEnabled {
@@ -237,7 +237,8 @@ private struct LiquidGlassEffectButtonBody<S: Shape>: View {
 
     private var customGlass: some View {
         configuration.label
-            .modifier(GlassButtonInteraction(glass: glass, shape: shape, isPressed: configuration.isPressed))
+            .modifier(GlassButtonInteraction(glass: glass.resolvedForButton, shape: shape,
+                                             isPressed: configuration.isPressed))
     }
 }
 

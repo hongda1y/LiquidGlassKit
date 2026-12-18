@@ -59,7 +59,7 @@ private struct ContainerGlassLayer: View, Animatable {
             }
             ZStack {
                 GlassClusterShadow(clusters: clusters, appearance: appearance)
-                if !appearance.usesSolidFallback {
+                if !appearance.usesSolidFallback, appearance.usesLiveBlur {
                     PartialBlurView(
                         style: colorScheme == .dark ? .systemUltraThinMaterialDark : .light,
                         intensity: appearance.blurIntensity
