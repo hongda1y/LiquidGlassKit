@@ -536,3 +536,45 @@ struct GlassShapeKindTests {
         #expect(alpha(middle, glassBottom + 4) > alpha(middle, glassTop - 4))
     }
 }
+
+@Suite("Sheet glass and the tab bar's scroll view search")
+@MainActor
+struct SheetAndScrollSearchTests {
+    @Test func sheetOutlineIsAKnownKind() {
+        let shape = LiquidGlassSheetShape(topRadius: 28, bottomRadius: 40)
+        #expect(GlassShapeKind.of(shape, size: CGSize(width: 390, height: 500)) == .sheet(top: 28, bottom: 40))
+    }
+
+    @Test func glassWithoutShadowResolvesToNoShadow() {
+        var glass = LiquidGlass.regular
+        glass.castsShadow = false
+        #expect(GlassAppearance.resolve(for: glass, colorScheme: .light).shadowOpacity == 0)
+        #expect(GlassAppearance.resolve(for: .regular, colorScheme: .light).shadowOpacity > 0)
+    }
+
+    @Test func findsTheOutermostFullScreenScrollViewButNotACarousel() {
+        let root = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let wrapper = UIView(frame: root.bounds)
+        let carousel = UIScrollView(frame: CGRect(x: 0, y: 0, width: 390, height: 120))
+        let main = UIScrollView(frame: root.bounds)
+        let nested = UIScrollView(frame: root.bounds)
+        root.addSubview(carousel)
+        root.addSubview(wrapper)
+        wrapper.addSubview(main)
+        main.addSubview(nested)
+        #expect(TabBarSafeAreaApplier.ApplierController.mainScrollView(in: root) === main)
+    }
+
+    @Test func scrollViewSearchStopsAtTheDepthLimit() {
+        let root = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        var parent = root
+        for _ in 0..<5 {
+            let child = UIView(frame: root.bounds)
+            parent.addSubview(child)
+            parent = child
+        }
+        parent.addSubview(UIScrollView(frame: root.bounds))
+        #expect(TabBarSafeAreaApplier.ApplierController.mainScrollView(in: root, maxDepth: 3) == nil)
+        #expect(TabBarSafeAreaApplier.ApplierController.mainScrollView(in: root, maxDepth: 6) != nil)
+    }
+}

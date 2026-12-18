@@ -29,6 +29,9 @@ public struct LiquidGlass: Equatable {
     /// buttons are static (a frosted fill, no blur: they're small, many and the costliest part of the
     /// custom glass), everything else blurs. The system glass on iOS 26 ignores it.
     var usesLiveBlur: Bool?
+    /// Below iOS 26: whether the glass casts its soft shadow. Off for glass whose edges sit off-screen
+    /// (sheets), where the shadow is never seen but would still be drawn.
+    var castsShadow = true
 
     /// Whether the glass is tinted at all, by a colour or by the environment's tint.
     var isTinted: Bool { tintColor != nil || usesEnvironmentTint }

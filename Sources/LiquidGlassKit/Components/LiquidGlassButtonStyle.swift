@@ -332,9 +332,9 @@ struct GlassButtonInteraction<S: Shape>: ViewModifier {
     @State private var pressID = UUID()
     @State private var drag: CGSize = .zero
     @State private var touchPoint: UnitPoint = .center
-    @State private var size: CGSize = .zero
 
-    private var length: CGFloat { max(size.width, size.height) }
+    /// The springs are the same for every size (`GlassMotion`), so the button's size isn't measured.
+    private var length: CGFloat { 0 }
 
     func body(content: Content) -> some View {
         content
@@ -369,7 +369,6 @@ struct GlassButtonInteraction<S: Shape>: ViewModifier {
                     .transition(.identity)
                 }
             }
-            .background(SizeReader(size: $size))
             .onAppear { GlassTouchTracker.shared.installIfNeeded() }
             .onChange(of: isPressed) { pressed in
                 guard pressed, !isEngaged else { return }
@@ -468,14 +467,32 @@ final class GlassTouchTracker: ObservableObject {
         if pressOwner == owner { pressOwner = nil }
     }
 
-    /// Adds the watcher to every window that doesn't have one yet (new windows: sheets on iPad, menus).
+    /// Windows that already have a watcher (weak: a closed window drops out).
+    private let watchedWindows = NSHashTable<UIWindow>.weakObjects()
+    private var isObservingWindows = false
+
+    /// Adds the watcher to every window that doesn't have one yet. Every glass button calls this when it
+    /// appears, so after the first call it returns at once: new windows (sheets on iPad, overlays) are
+    /// picked up as they become visible.
     func installIfNeeded() {
-        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-            for window in scene.windows
-            where !(window.gestureRecognizers ?? []).contains(where: { $0 is TouchWatchingRecognizer }) {
-                window.addGestureRecognizer(TouchWatchingRecognizer(tracker: self))
-            }
+        guard !isObservingWindows else { return }
+        isObservingWindows = true
+        NotificationCenter.default.addObserver(
+            forName: UIWindow.didBecomeVisibleNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let window = note.object as? UIWindow else { return }
+            MainActor.assumeIsolated { self?.watch(window) }
         }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows { watch(window) }
+        }
+    }
+
+    /// Adds the watcher to `window`, once.
+    private func watch(_ window: UIWindow) {
+        guard !watchedWindows.contains(window) else { return }
+        watchedWindows.add(window)
+        window.addGestureRecognizer(TouchWatchingRecognizer(tracker: self))
     }
 }
 

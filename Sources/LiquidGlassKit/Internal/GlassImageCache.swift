@@ -11,6 +11,8 @@ enum GlassShapeKind: Equatable {
     case capsule
     case circle
     case roundedRect(radius: CGFloat)
+    /// The inset sheet's outline: one radius for the top corners, another for the bottom ones.
+    case sheet(top: CGFloat, bottom: CGFloat)
     case other
 
     /// Reads the kind from the shape's type; for a type-erased shape, compares its outline at `size`
@@ -23,6 +25,8 @@ enum GlassShapeKind: Equatable {
             return .circle
         case let rect as RoundedRectangle:
             return .roundedRect(radius: rect.cornerSize.width)
+        case let sheet as LiquidGlassSheetShape:
+            return .sheet(top: sheet.topRadius, bottom: sheet.bottomRadius)
         default:
             guard size.width > 0, size.height > 0 else { return .other }
             let bounds = CGRect(origin: .zero, size: size)
@@ -42,6 +46,7 @@ enum GlassShapeKind: Equatable {
         switch self {
         case .capsule, .circle: return half
         case .roundedRect(let radius): return min(max(0, radius), half)
+        case .sheet(let top, _): return min(max(0, top), half)
         case .other: return 0
         }
     }

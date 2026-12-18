@@ -59,6 +59,9 @@ public struct GlassAppearance: Equatable {
             appearance.fillOpacity = min(1, appearance.fillOpacity + 0.15)
             appearance.outlineOpacity = min(1, appearance.outlineOpacity + 0.1)
         }
+        if !glass.castsShadow {
+            appearance.shadowOpacity = 0
+        }
         if glass.usesLiveBlur == false {
             appearance.applyStaticFill(isDark: isDark, isTinted: glass.isTinted)
         }

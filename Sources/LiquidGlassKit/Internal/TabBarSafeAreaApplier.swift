@@ -39,6 +39,9 @@ struct TabBarSafeAreaApplier: UIViewControllerRepresentable {
 
         /// The scroll view of the screen on show, whose drags decide when the bar minimizes.
         private weak var watchedScrollView: UIScrollView?
+        /// The screen the watched scroll view was found on: the view tree is searched again only when
+        /// the screen on show changes, not on every tick.
+        private weak var watchedScreen: UIViewController?
         private var watchTimer: Timer?
         /// How far the finger has moved in one direction since the last direction change.
         private var dragTravel: CGFloat = 0
@@ -57,20 +60,47 @@ struct TabBarSafeAreaApplier: UIViewControllerRepresentable {
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             apply()
-            // Screens change on tab switches and pushes; a cheap check twice a second follows them.
-            watchTimer?.invalidate()
-            watchTimer = Timer.scheduledTimer(
-                timeInterval: 0.5, target: self, selector: #selector(updateWatchedScrollView),
-                userInfo: nil, repeats: true
+            startWatching()
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(appDidEnterBackground),
+                name: UIApplication.didEnterBackgroundNotification, object: nil
             )
-            updateWatchedScrollView()
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(appWillEnterForeground),
+                name: UIApplication.willEnterForegroundNotification, object: nil
+            )
         }
 
         override func viewDidDisappear(_ animated: Bool) {
             super.viewDidDisappear(animated)
+            NotificationCenter.default.removeObserver(self)
+            stopWatching()
+        }
+
+        /// Screens change on tab switches and pushes; a check twice a second follows them. It only
+        /// compares which screen is on show; the view tree is searched only when that changed.
+        private func startWatching() {
+            watchTimer?.invalidate()
+            let timer = Timer(timeInterval: 0.5, target: self, selector: #selector(updateWatchedScrollView),
+                              userInfo: nil, repeats: true)
+            timer.tolerance = 0.2
+            RunLoop.main.add(timer, forMode: .default)
+            watchTimer = timer
+            updateWatchedScrollView()
+        }
+
+        private func stopWatching() {
             watchTimer?.invalidate()
             watchTimer = nil
+            watchedScreen = nil
             watch(nil)
+        }
+
+        @objc private func appDidEnterBackground() { stopWatching() }
+
+        @objc private func appWillEnterForeground() {
+            guard view.window != nil else { return }
+            startWatching()
         }
 
         /// After SwiftUI has added any new navigation controller, and once more in case it was late.
@@ -103,8 +133,15 @@ struct TabBarSafeAreaApplier: UIViewControllerRepresentable {
             guard let selected = tabs?.selectedViewController else { return }
             let navigation = selected as? UINavigationController
                 ?? Self.controllers(of: UINavigationController.self, in: selected).first
-            let screen = navigation?.topViewController?.view ?? selected.view
-            let scrollView = screen.flatMap(Self.mainScrollView(in:))
+            let screenController = navigation?.topViewController ?? selected
+            // Same screen and its scroll view still on it: nothing to search.
+            if screenController === watchedScreen, let watched = watchedScrollView, watched.window != nil {
+                return
+            }
+            guard screenController.isViewLoaded else { return }
+            let scrollView = Self.mainScrollView(in: screenController.view)
+            // Remember the screen only once its scroll view is found (SwiftUI may add it a moment later).
+            watchedScreen = scrollView == nil ? nil : screenController
             if scrollView !== watchedScrollView {
                 watch(scrollView)
             }
@@ -192,16 +229,24 @@ struct TabBarSafeAreaApplier: UIViewControllerRepresentable {
         private static let topZone: CGFloat = 40
 
         /// The outermost vertical scroll view that fills most of the screen (not a carousel or field).
-        private static func mainScrollView(in root: UIView) -> UIScrollView? {
-            var queue: [UIView] = [root]
-            while !queue.isEmpty {
-                let view = queue.removeFirst()
+        /// Breadth first, so the outermost one wins; a screen's main scroll view sits a few levels down,
+        /// so the search stops at `maxDepth` instead of visiting every cell's views.
+        static func mainScrollView(in root: UIView, maxDepth: Int = 16) -> UIScrollView? {
+            var queue: [(view: UIView, depth: Int)] = [(root, 0)]
+            var index = 0
+            while index < queue.count {
+                let (view, depth) = queue[index]
+                index += 1
                 if let scrollView = view as? UIScrollView, !(view is UITextView),
                    scrollView.bounds.width >= root.bounds.width * 0.8,
                    scrollView.bounds.height >= root.bounds.height * 0.5 {
                     return scrollView
                 }
-                queue.append(contentsOf: view.subviews)
+                // A scroll view that isn't the main one (a carousel): its content is never the screen's.
+                guard depth < maxDepth, !(view is UIScrollView) else { continue }
+                for child in view.subviews where !child.isHidden {
+                    queue.append((child, depth + 1))
+                }
             }
             return nil
         }

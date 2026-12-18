@@ -66,9 +66,11 @@ struct CustomGlassBackground<S: Shape>: View {
             // Any other outline: the blur needs SwiftUI's clip.
             glassLayers(kind: kind)
                 .clipShape(shape)
-                .background(
-                    GlassShadow(shape: shape, opacity: appearance.shadowOpacity, radius: appearance.shadowRadius)
-                )
+                .background {
+                    if appearance.shadowOpacity > 0 {
+                        GlassShadow(shape: shape, opacity: appearance.shadowOpacity, radius: appearance.shadowRadius)
+                    }
+                }
                 .allowsHitTesting(false)
         }
     }

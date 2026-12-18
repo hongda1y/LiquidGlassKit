@@ -26,6 +26,8 @@ public struct LiquidGlassSheetLayout: Equatable {
     /// Gap between the floating glass and the screen's sides and bottom.
     public static let floatingInset: CGFloat = 8
     public static let topCornerRadius: CGFloat = 28
+    /// Smaller changes of `expansion` than this are ignored: each change redraws the sheet's glass.
+    public static let expansionStep: CGFloat = 0.005
     /// The large detent's top sits about 10 pt below the safe area; anything within this counts as full.
     public static let fullHeightTopOffset: CGFloat = 20
     /// Over this last stretch of the drag toward full height the glass goes flush and opaque.
@@ -119,6 +121,12 @@ private struct LiquidGlassSheetModifier: ViewModifier {
     @State private var expansion: CGFloat = 0
     @State private var screenCornerRadius: CGFloat = 0
 
+    private static var sheetGlass: LiquidGlass {
+        var glass = LiquidGlass.regular
+        glass.castsShadow = false
+        return glass
+    }
+
     @ViewBuilder
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
@@ -153,7 +161,8 @@ private struct LiquidGlassSheetModifier: ViewModifier {
             .padding(.horizontal, layout.inset)
             .background {
                 Color.clear
-                    .liquidGlassEffect(.regular, in: shape)
+                    // Its edges sit at the screen's: the shadow would never show, so none is drawn.
+                    .liquidGlassEffect(Self.sheetGlass, in: shape)
                     .overlay(shape.fill(opaqueColor).opacity(layout.opaqueOpacity))
                     .padding(.horizontal, layout.inset)
                     .padding(.bottom, layout.inset)
@@ -163,7 +172,7 @@ private struct LiquidGlassSheetModifier: ViewModifier {
                 LiquidGlassSheetTracker { sheetTop, safeInsets in
                     let newExpansion = LiquidGlassSheetLayout.expansion(sheetTop: sheetTop, windowSafeTop: safeInsets.top)
                     let newRadius = LiquidGlassSheetLayout.screenCornerRadius(windowSafeBottom: safeInsets.bottom)
-                    if abs(newExpansion - expansion) > 0.001 {
+                    if abs(newExpansion - expansion) > LiquidGlassSheetLayout.expansionStep {
                         // Eases a jump if the sheet only reports when a drag settles; follows the
                         // finger closely if it reports while dragging.
                         withAnimation(.interactiveSpring(response: 0.28, dampingFraction: 0.86)) {

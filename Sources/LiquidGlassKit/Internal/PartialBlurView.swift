@@ -17,39 +17,79 @@ struct PartialBlurView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeUIView(context: Context) -> UIVisualEffectView {
-        let view = CapsuleBlurView(effect: nil)
+    func makeUIView(context: Context) -> GlassBlurContainer {
+        let view = GlassBlurContainer()
         view.isUserInteractionEnabled = false
         view.outline = outline
-        context.coordinator.attach(to: view)
+        context.coordinator.attach(to: view.effectView)
         context.coordinator.configure(style: style, intensity: intensity, force: true)
         return view
     }
 
-    func updateUIView(_ uiView: UIVisualEffectView, context: Context) {
-        (uiView as? CapsuleBlurView)?.outline = outline
+    func updateUIView(_ uiView: GlassBlurContainer, context: Context) {
+        uiView.outline = outline
         context.coordinator.configure(style: style, intensity: intensity, force: false)
     }
 
-    /// Keeps its corners matching `outline` through any resize. UIKit rounds a visual effect view's
-    /// backdrop itself, which costs far less than a mask.
-    final class CapsuleBlurView: UIVisualEffectView {
+    /// The blur, with its corners matching `outline` through any resize. UIKit rounds a visual effect
+    /// view's backdrop itself, which costs far less than a mask. A sheet's two radii: the blur rounds
+    /// the top corners and this container the bottom ones.
+    final class GlassBlurContainer: UIView {
+        let effectView = UIVisualEffectView(effect: nil)
+
         var outline: GlassShapeKind = .other {
             didSet { if outline != oldValue { setNeedsLayout() } }
         }
 
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            backgroundColor = .clear
+            effectView.isUserInteractionEnabled = false
+            effectView.frame = bounds
+            effectView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            addSubview(effectView)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { nil }
+
         override func layoutSubviews() {
             super.layoutSubviews()
-            let radius = outline.cornerRadius(for: bounds.size)
+            let half = max(0, min(bounds.width, bounds.height) / 2)
+            switch outline {
+            case .sheet(let top, let bottom):
+                let topRadius = min(max(0, top), half)
+                let bottomRadius = min(max(0, bottom), half)
+                Self.round(effectView, radius: topRadius, corners: [.layerMinXMinYCorner, .layerMaxXMinYCorner],
+                           curve: .circular)
+                Self.round(self, radius: bottomRadius, corners: [.layerMinXMaxYCorner, .layerMaxXMaxYCorner],
+                           curve: .circular)
+            case .other:
+                Self.round(effectView, radius: 0, corners: Self.allCorners, curve: .circular)
+                Self.round(self, radius: 0, corners: Self.allCorners, curve: .circular)
+            default:
+                Self.round(effectView, radius: outline.cornerRadius(for: bounds.size), corners: Self.allCorners,
+                           curve: outline.usesContinuousCorners ? .continuous : .circular)
+                Self.round(self, radius: 0, corners: Self.allCorners, curve: .circular)
+            }
+        }
+
+        private static let allCorners: CACornerMask = [
+            .layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner
+        ]
+
+        /// Sets only what changed (layout runs every frame while glass resizes).
+        private static func round(_ view: UIView, radius: CGFloat, corners: CACornerMask, curve: CALayerCornerCurve) {
+            let layer = view.layer
             if layer.cornerRadius != radius { layer.cornerRadius = radius }
-            let curve: CALayerCornerCurve = outline.usesContinuousCorners ? .continuous : .circular
+            if layer.maskedCorners != corners { layer.maskedCorners = corners }
             if layer.cornerCurve != curve { layer.cornerCurve = curve }
-            let clips = outline.isKnown
-            if clipsToBounds != clips { clipsToBounds = clips }
+            let clips = radius > 0
+            if view.clipsToBounds != clips { view.clipsToBounds = clips }
         }
     }
 
-    static func dismantleUIView(_ uiView: UIVisualEffectView, coordinator: Coordinator) {
+    static func dismantleUIView(_ uiView: GlassBlurContainer, coordinator: Coordinator) {
         coordinator.tearDown()
     }
 
