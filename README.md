@@ -2,6 +2,11 @@
 
 An iOS 26-style Liquid Glass look for **iOS 16 and later**, built with public API only.
 
+![LiquidGlassKit's own glass on iOS 18.6: glass effects, controls, a context menu and an alert](Docs/Screenshots/hero.jpg)
+
+<sub>Every screen above is iOS 18.6, drawn by the kit. On iOS 26 the same code uses the system's Liquid Glass —
+see [the comparison](#screenshots).</sub>
+
 - **iOS 26+:** every component is the native SwiftUI one: `.glassEffect`, `GlassEffectContainer`,
   `glassEffectUnion` / `glassEffectID` / `glassEffectTransition`, `.glass` / `.glassProminent` buttons,
   `Toggle` (`.switch`), `Slider`, segmented `Picker`, `Menu`, the system sheet and bars. The custom
@@ -17,6 +22,39 @@ An iOS 26-style Liquid Glass look for **iOS 16 and later**, built with public AP
 There is no real refraction (bending what's behind the glass). Telegram gets that with private Core
 Animation API (`CABackdropLayer`, private `CAFilter`s and a mesh transform), which this package does
 not use.
+
+## Example app
+
+`Example/` is a small app showing every component on a colourful, scrolling page:
+
+| Tab | What it shows |
+|---|---|
+| **Glass** | `.regular` / `.clear` / tinted / interactive glass, any shape, materialize, container blending, union, morphing |
+| **Controls** | glass buttons (regular, prominent, tinted, sizes, disabled), segmented control, switches, sliders, a toolbar glass button |
+| **Overlays** | menu, context menu, alerts (destructive, title only, text field, long actions, custom content), confirmation dialog, sheet |
+| **Settings** | the iOS 26 inset grouped list, a pushed screen (glass back button, toolbar button, safe-area bar), zoom transition |
+| **Search** | the tab bar's search mode, filtering the component list |
+
+Open `Example/LiquidGlassKitExample.xcodeproj`, pick an iPhone simulator and run — the project is
+checked in, so no Tuist is needed (it uses the package from `..`; `tuist generate --path Example`
+rebuilds the project from `Example/Project.swift`). On iOS 16–25 everything is the kit's glass. On iOS
+26 it's the system's; the switch at the top of each tab (or *Settings › Use the kit's glass*) shows the
+kit's glass there instead, which is what iOS 16–25 users get.
+
+## Screenshots
+
+**The kit on iOS 18.6 next to the system on iOS 26**, same code:
+
+![LiquidGlassKit on iOS 18.6 next to the system Liquid Glass on iOS 26](Docs/Screenshots/compare.jpg)
+
+**iOS 18.6** (iPhone 16 Pro simulator), all drawn by LiquidGlassKit:
+
+| | | | |
+|:---:|:---:|:---:|:---:|
+| <img src="Docs/Screenshots/01-glass.jpg" width="200"><br>Glass | <img src="Docs/Screenshots/02-glass-container.jpg" width="200"><br>Blending, union, morphing | <img src="Docs/Screenshots/03-controls.jpg" width="200"><br>Buttons | <img src="Docs/Screenshots/04-controls-lens.jpg" width="200"><br>Lens controls |
+| <img src="Docs/Screenshots/05-menu.jpg" width="200"><br>Menu | <img src="Docs/Screenshots/06-context-menu.jpg" width="200"><br>Context menu | <img src="Docs/Screenshots/07-alert.jpg" width="200"><br>Alert | <img src="Docs/Screenshots/08-dialog.jpg" width="200"><br>Confirmation dialog |
+| <img src="Docs/Screenshots/09-sheet.jpg" width="200"><br>Sheet | <img src="Docs/Screenshots/10-settings.jpg" width="200"><br>Inset grouped list | <img src="Docs/Screenshots/11-detail.jpg" width="200"><br>Navigation bar, safe-area bar | <img src="Docs/Screenshots/12-search.jpg" width="200"><br>Tab bar search |
+| <img src="Docs/Screenshots/13-dark-glass.jpg" width="200"><br>Dark | <img src="Docs/Screenshots/14-dark-controls.jpg" width="200"><br>Dark controls | | |
 
 ## Usage
 
@@ -204,6 +242,39 @@ LiquidGlassMenu {
   size, font and the glass renderer. Other environment values (an app's own) don't reach the rows.
 - The panel's glass is always regular; a tinted label turns to clear glass as it grows.
 
+### Glass context menu — `.liquidGlassContextMenu`
+
+```swift
+row.liquidGlassContextMenu {
+    Button { pin() } label: { Label("Pin Chat", systemImage: "pin") }
+    Divider()
+    Button(role: .destructive) { delete() } label: { Label("Delete", systemImage: "trash") }
+}
+bubble.liquidGlassContextMenu { … } preview: { BubblePreview() }
+```
+
+- Same arguments as SwiftUI's `.contextMenu(menuItems:)` / `(menuItems:preview:)`. iOS 26: the system
+  context menu. Below it (or under `.liquidGlassRendering(.custom)`): measured against iOS 26's on an
+  iPhone 17 Pro simulator —
+  - the press is noticed after 0.12 s and the view grows toward 104 % while the finger rests; at 0.5 s
+    (haptic) the menu opens: the view (a picture of it) settles at 102 %, lifted with a shadow and 16 pt
+    corners, over a lightly blurred, slightly dimmed screen (blur in ~0.14 s);
+  - the glass panel (same rows as `LiquidGlassMenu`) sits 17 pt below the view, centred on the finger
+    but kept under the view and on screen, and grows out of that point; above the view near the
+    bottom; if it fits neither way the view moves up (`LiquidGlassContextMenuLayout`, unit tested);
+  - a row runs its action and closes; a tap anywhere else closes; the view settles back into its exact
+    resting place before the real view shows again.
+- Moving the finger (> 10 pt, e.g. scrolling) or lifting early cancels: a short tap still reaches the
+  view. Once the menu opens, the view's own gestures under the finger are cancelled and the view is
+  disabled while hidden, so a `Button` underneath never runs on lift (SwiftUI ignores UIKit's touch
+  cancelling on iOS 18+).
+- Groups: use `Divider()` between them (SwiftUI's `Section` isn't seen below iOS 26). A menu with no rows
+  (all items conditional) doesn't open. VoiceOver: a "Show Menu" action opens it.
+- The custom preview is drawn in the overlay with colour scheme, layout direction, locale, text size and
+  font passed on; environment objects aren't (the default picture needs none).
+- Code: the end of `LiquidGlassMenu.swift` (kept there so no project regeneration was needed; move it to
+  its own file at the next `tuist generate`). Used by chat messages, chat list rows and notification rows.
+
 ### Glass alerts and confirmation dialogs — `.liquidGlassAlert` / `.liquidGlassConfirmationDialog`
 
 ```swift
@@ -231,17 +302,27 @@ LiquidGlassMenu {
   `.liquidGlassRendering(.custom)`): drawn in a clear overlay added to the window (like the menu), so
   it covers sheets and tab bars; VoiceOver is kept inside it (`accessibilityViewIsModal`) and focuses
   the title; the escape gesture runs the cancel button.
-- **Alert:** a glass card (300 pt, wider at accessibility text sizes; scrolls when too tall) over a
-  dimmed screen; it springs in from 0.86× while fading in and fades out to 0.94×. Title and message
-  are leading-aligned. Buttons are grey glass capsules with the kit's press zoom and stretch; their
-  ends are concentric with the card's corners. One or two buttons sit side by side when both labels
-  fit in half the row (cancel on the leading side), otherwise stacked (cancel last); three or more are
-  stacked. `role: .destructive` is red. No buttons: an OK button. `TextField` / `SecureField` in
-  `actions` show above the buttons in grey rounded fields, and the first takes the keyboard.
-- **Confirmation dialog:** rises from the bottom (into the home indicator's area) as a glass card of
-  grey capsule actions, with an optional centred title and message, and the cancel button in its own
-  glass capsule under it (a Cancel button is added when there's none). Tapping outside runs the
-  cancel button's action. iPad: the same, at most 420 pt wide and centred (no popover arrow).
+- **Alert** (measured against iOS 26's own alert on an iPhone 17 Pro simulator, light and dark): a
+  320 pt glass card (wider at accessibility text sizes; scrolls when too tall), 35 pt corners, over a
+  screen dimmed 20 % (45 % in dark mode). It opens a little larger (1.1×) and settles into place in
+  ~0.3 s without a bounce while fading in within ~0.1 s; the dimming takes ~0.28 s. Closing shrinks it
+  toward 0.85× and fades it in ~0.2 s. Title and message are leading-aligned, 30 pt from the sides;
+  a title with no message is centred in regular weight, as iOS 26 does. Buttons are flat grey capsules
+  (48 pt, 16 pt from the card's sides and bottom, 8 pt apart, medium-weight labels; no rim) with the
+  kit's press zoom, stretch and light. One or two buttons sit side by side when both labels fit in
+  half the row (cancel on the leading side), otherwise stacked (cancel last); three or more are
+  stacked. Labels stay on one line: one too long for a full-width button first widens the alert
+  (up to 18 pt from the screen's sides), then shrinks to fit (down to half size), as iOS 26 does;
+  at accessibility text sizes labels wrap instead. `role: .destructive` is red. No buttons: an OK
+  button. `TextField` / `SecureField` in
+  `actions` show above the buttons as grey capsules lined up with them, and the first takes the
+  keyboard.
+- **Confirmation dialog:** rises from the bottom (into the home indicator's area) as a glass card with
+  the alert's title and message style and flat grey capsule actions (labels without icons, as on
+  iOS 26), and the cancel button in its own glass capsule under it (a Cancel button is added when
+  there's none). Tapping outside runs the cancel button's action. iPad: the same, at most 420 pt wide
+  and centred. iOS 26 itself shows the dialog as a popover from the button that opened it, with no
+  dimming and no Cancel button; the kit keeps the bottom card.
 - Any button closes it first (setting the binding to false), then runs its action. If the binding goes
   false from outside, it animates out too; the content stays as it was while it fades (so `presenting:`
   data that's already gone doesn't blank it).
@@ -253,6 +334,25 @@ LiquidGlassMenu {
   renderer are passed on; environment objects and other values aren't (button actions keep what they
   captured). "OK" and "Cancel" come from the app's strings.
 - Numbers (widths, insets, springs, dimming) are in `LiquidGlassAlertLook`.
+- **Custom content** — `.liquidGlassAlert(isPresented:dismissesOnBackgroundTap:content:actions:)`:
+  your own view in place of the title and message (chips, a progress view). SwiftUI's system alert
+  shows only text, so this is the glass card on every version (native `glassEffect` on iOS 26), with
+  the same buttons, fields and motion. No buttons: none (no OK button), and the escape gesture does
+  nothing, so a progress alert stays until the binding goes false. `dismissesOnBackgroundTap: true`
+  closes it on a tap outside and runs the cancel button's action.
+
+```swift
+.liquidGlassAlert(isPresented: $choosingNote, dismissesOnBackgroundTap: true) {
+    NotePicker(selection: $note)
+} actions: {
+    Button("Cancel", role: .cancel) {}
+    Button("Clock In") { clockIn() }
+}
+
+.liquidGlassAlert(isPresented: $isSaving) {   // progress, no buttons
+    HStack { ProgressView(); Text("Saving…") }
+}
+```
 
 ### Inset glass sheets — `.liquidGlassSheetBackground()`
 
@@ -264,7 +364,9 @@ LiquidGlassMenu {
 }
 ```
 
-- iOS 26: the system sheet. iOS 16.4–25: the system sheet with a clear background
+- iOS 26: the system sheet, even under `.liquidGlassRendering(.custom)` (its floating card keeps its
+  own glass under a clear background, so custom glass inside it showed as a second, mismatched card).
+  iOS 16.4–25: the system sheet with a clear background
   (`presentationBackground`) and glass drawn inside it. At a partial height the glass floats 8 pt in
   from the screen's sides and bottom, its bottom corners concentric with the screen's; dragged toward
   full height it grows flush and fades to `opaqueColor` (default `systemBackground`) over the last
@@ -378,6 +480,18 @@ newScreen.liquidGlassZoomTransition(sourceID: "new", in: ns)   // iOS 18+ zoom; 
 The transition source on iOS 18–25 marks a clear capsule behind the view instead of the view itself,
 because the system clips a source to its frame (that cut zoomed glass buttons square).
 
+### Leading title item — `LiquidGlassLeadingTitle`
+
+```swift
+.toolbar { LiquidGlassLeadingTitle { ProfileHeader() } }
+.toolbarRole(.editor)
+```
+
+iOS 26 puts a `.principal` item at the bar's leading edge under `.toolbarRole(.editor)`; iOS 16–25 keep
+it centred. This item is `.principal` on iOS 26 and the leading slot below it, plus an empty principal
+item there so the screen's navigation title doesn't show in the middle (the title still names the back
+button). Used by the Home dashboard's greeting header.
+
 ### `LiquidGlassScrollEdge` — bottom scroll-edge blur
 
 ```swift
@@ -454,7 +568,7 @@ SomeScreen().liquidGlassRendering(.custom)
 
 ## Trying it
 
-Open `Package.swift` in Xcode, pick an iOS simulator, and open
+Run the [example app](#example-app). Or open `Package.swift` in Xcode, pick an iOS simulator, and open
 `Sources/LiquidGlassKit/Demo/LiquidGlassDemoView.swift`: its previews show every variant in light and
 dark mode, with a Custom / System switch. Run the tests with ⌘U (scheme `LiquidGlassKit`).
 

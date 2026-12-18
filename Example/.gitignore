@@ -1,0 +1,6 @@
+# The example's Xcode project is checked in so the app opens without Tuist
+# (the repo otherwise ignores generated projects).
+!LiquidGlassKitExample.xcodeproj/
+LiquidGlassKitExample.xcworkspace/
+Derived/
+xcuserdata/
