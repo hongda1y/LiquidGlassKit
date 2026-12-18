@@ -470,3 +470,29 @@ All the numbers live in `GlassAppearance.resolve(for:colorScheme:increasedContra
   interactive glass inside a `ScrollView`.
 - Blended glass edges come from a cut blur: corners sharper than the blur get slightly rounded where
   shapes blend.
+
+## Performance (below iOS 26)
+
+The custom glass is built to cost as little as possible on the oldest devices that run it:
+
+- **Static glass for buttons.** Glass buttons (`LiquidGlassButtonStyle`, `LiquidGlassEffectButtonStyle`)
+  draw a frosted fill instead of a live blur. Use `LiquidGlass.liveBlur(_:)` to choose either way;
+  `.liquidGlassEffect` blurs by default.
+- **No masks.** Capsules, circles, rounded rectangles and the inset sheet are rounded by UIKit
+  (the blur) or inside their own bitmap (the surface). Only other outlines use a SwiftUI clip.
+- **Cached shadows.** Shadows are drawn once per corner radius and stretched (`GlassShadowImage`),
+  so resizing glass (tab bar minimize, sheet detents, presses) never re-blurs anything. Sheets cast none.
+- **Cheap watchers.** The tab bar's scroll watcher searches the view tree only when the screen on show
+  changes; the button touch watcher installs once per window.
+
+Measured on the iOS 18.6 simulator (iPhone 16 Pro), before → after:
+
+| | Before | After |
+|---|---|---|
+| Lock screen keypad: live blurs | 11 | 0 |
+| Lock screen keypad: masked layers | 6 | 0 |
+| Lock screen keypad: offscreen GPU bitmaps | 22 | 11 |
+| Home: masked layers | 2 | 1 (the scroll-edge fade) |
+| Tab bar minimize loop: app CPU | 0.85 s | 0.66–0.74 s |
+| Tab bar minimize loop: render server CPU | 1.11 s | 0.59–0.70 s |
+| Idle app CPU per 10 s | 0.06 s | 0.01 s |
