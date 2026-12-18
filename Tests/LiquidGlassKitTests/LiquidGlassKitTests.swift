@@ -343,6 +343,18 @@ struct LiquidGlassMenuLayoutTests {
         #expect(layout.growAnchor(for: button).y == 1)
     }
 
+    /// Measured on iOS 26: a button 60 % down an iPhone 17 Pro screen opens its menu upward, although
+    /// a 4-row menu would fit below.
+    @Test func buttonBelowTheMiddleOpensTowardTheRoomierSide() {
+        let phone = CGRect(x: 0, y: 0, width: 402, height: 874)
+        let phoneInsets = UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0)
+        let button = CGRect(x: 341, y: 506, width: 36, height: 41)
+        let layout = LiquidGlassMenuLayout(labelFrame: button, bounds: phone, safeInsets: phoneInsets)
+        #expect(layout.opensDownward == false)
+        #expect(layout.region.maxY == button.maxY)
+        #expect(layout.region.maxX == button.maxX)
+    }
+
     @Test func buttonOnTheRightKeepsItsTrailingEdge() {
         let button = CGRect(x: 329, y: 70, width: 44, height: 44)
         let layout = LiquidGlassMenuLayout(labelFrame: button, bounds: screen, safeInsets: insets)
@@ -576,5 +588,85 @@ struct SheetAndScrollSearchTests {
         parent.addSubview(UIScrollView(frame: root.bounds))
         #expect(TabBarSafeAreaApplier.ApplierController.mainScrollView(in: root, maxDepth: 3) == nil)
         #expect(TabBarSafeAreaApplier.ApplierController.mainScrollView(in: root, maxDepth: 6) != nil)
+    }
+}
+
+@Suite("LiquidGlassContextMenuLayout")
+struct LiquidGlassContextMenuLayoutTests {
+    private let phone = CGRect(x: 0, y: 0, width: 402, height: 874)
+    private let insets = UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0)
+    private let card = CGSize(width: 362, height: 81)
+    private let menu = CGSize(width: 250, height: 200)
+
+    /// Measured on iOS 26: a full-width card, pressed in its middle, gets the panel ~17 pt below it,
+    /// centred under the finger.
+    @Test func panelGoesBelowCentredOnTheFinger() {
+        let source = CGRect(x: 20, y: 300, width: 362, height: 81)
+        let layout = LiquidGlassContextMenuLayout(
+            sourceFrame: source, previewSize: card, menuSize: menu,
+            bounds: phone, safeInsets: insets, touchX: 201
+        )
+        #expect(layout.menuIsBelow)
+        #expect(layout.menuFrame.minY == layout.previewFrame.maxY + LiquidGlassContextMenuLayout.spacing)
+        #expect(abs(layout.menuFrame.midX - 201) < 0.5)
+        #expect(layout.menuAnchor == UnitPoint(x: 0.5, y: 0))
+    }
+
+    @Test func panelStaysUnderTheViewWhenPressedNearItsEdge() {
+        let source = CGRect(x: 20, y: 300, width: 362, height: 81)
+        let layout = LiquidGlassContextMenuLayout(
+            sourceFrame: source, previewSize: card, menuSize: menu,
+            bounds: phone, safeInsets: insets, touchX: 30
+        )
+        #expect(layout.menuFrame.minX == layout.previewFrame.minX)
+        #expect(layout.menuAnchor.x < 0.1)
+    }
+
+    @Test func nearTheBottomThePanelGoesAbove() {
+        let source = CGRect(x: 20, y: 700, width: 362, height: 81)
+        let layout = LiquidGlassContextMenuLayout(
+            sourceFrame: source, previewSize: card, menuSize: menu, bounds: phone, safeInsets: insets
+        )
+        #expect(layout.menuIsBelow == false)
+        #expect(layout.menuFrame.maxY == layout.previewFrame.minY - LiquidGlassContextMenuLayout.spacing)
+        #expect(layout.previewFrame.minY == source.minY)
+    }
+
+    @Test func whenItFitsNeitherWayTheViewMovesUp() {
+        let tall = CGSize(width: 362, height: 300)
+        let source = CGRect(x: 20, y: 300, width: 362, height: 300)
+        let bigMenu = CGSize(width: 250, height: 320)
+        let layout = LiquidGlassContextMenuLayout(
+            sourceFrame: source, previewSize: tall, menuSize: bigMenu, bounds: phone, safeInsets: insets
+        )
+        #expect(layout.menuIsBelow)
+        #expect(layout.previewFrame.minY < source.minY)
+        #expect(layout.menuFrame.maxY <= phone.maxY - insets.bottom - LiquidGlassContextMenuLayout.margin + 0.5)
+    }
+}
+
+@Suite("Glass union")
+struct GlassUnionTests {
+    private let namespace = Namespace().wrappedValue
+
+    private func circle(_ frame: CGRect, union: String) -> ResolvedGlassItem {
+        ResolvedGlassItem(
+            frame: frame, shape: AnyShape(Circle()), glass: .regular,
+            appearance: GlassAppearance.resolve(for: .regular, colorScheme: .light),
+            union: LiquidGlassUnionKey(id: AnyHashable(union), namespace: namespace), glassID: nil,
+            transition: .matchedGeometry, scaleX: 1, scaleY: 1, offset: .zero, touchPoint: .center,
+            isPressed: false, pressAmount: 0
+        )
+    }
+
+    /// iOS 26 joins circles into a capsule; the first circle's shape over the joined frame was a small
+    /// circle in its middle.
+    @Test func circlesJoinIntoACapsuleSpanningThemAll() {
+        let items = (0..<4).map { circle(CGRect(x: CGFloat($0) * 50, y: 0, width: 44, height: 44), union: "format") }
+        let merged = ResolvedGlassItem.applyingUnions(items)
+        #expect(merged.count == 1)
+        #expect(merged[0].frame == CGRect(x: 0, y: 0, width: 194, height: 44))
+        let bounds = CGRect(origin: .zero, size: merged[0].frame.size)
+        #expect(merged[0].shape.path(in: bounds) == Capsule().path(in: bounds))
     }
 }

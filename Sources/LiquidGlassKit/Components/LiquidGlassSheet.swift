@@ -8,7 +8,8 @@ public extension View {
     /// from the screen's sides and bottom; dragged toward full height it grows flush with the edges and
     /// turns opaque (`opaqueColor`). Put it on the sheet's content, next to `.presentationDetents`.
     ///
-    /// iOS 26+: the system sheet (already glass). iOS 16.4–25: the system sheet with a clear background
+    /// iOS 26+: the system sheet (already glass), whatever `liquidGlassRendering` says — the kit can't
+    /// replace its floating card. iOS 16.4–25: the system sheet with a clear background
     /// and this glass inside it. iOS 16.0–16.3: the system sheet unchanged (no clear sheet background).
     /// iPad in regular width (form sheets): glass, not inset.
     ///
@@ -115,7 +116,6 @@ struct LiquidGlassSheetShape: Shape {
 private struct LiquidGlassSheetModifier: ViewModifier {
     let opaqueColor: Color
 
-    @Environment(\.liquidGlassRendering) private var rendering
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var expansion: CGFloat = 0
@@ -127,10 +127,14 @@ private struct LiquidGlassSheetModifier: ViewModifier {
         return glass
     }
 
+    /// iOS 26+: always the system sheet, even under `.liquidGlassRendering(.custom)`. Its sheet is
+    /// itself a floating glass card that keeps its glass under `presentationBackground(.clear)`, so
+    /// the custom glass could only be drawn inside it: a second card whose edges never lined up with
+    /// the system's (seen in the demo's Custom mode on iOS 26).
     @ViewBuilder
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
-        if #available(iOS 26.0, *), rendering == .automatic {
+        if #available(iOS 26.0, *) {
             content
         } else {
             backport(content)

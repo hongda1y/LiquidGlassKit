@@ -308,6 +308,11 @@ struct ResolvedGlassItem {
             }
             if let index = unionIndex[union] {
                 var merged = result[index]
+                // Circles joined into one piece are a capsule, as on iOS 26: the first circle's shape
+                // over the joined frame was only a small circle in its middle.
+                if GlassShapeKind.of(merged.shape, size: merged.frame.size) == .circle {
+                    merged.shape = AnyShape(Capsule())
+                }
                 merged.frame = merged.frame.union(item.frame)
                 merged.isPressed = merged.isPressed || item.isPressed
                 merged.pressAmount = max(merged.pressAmount, item.pressAmount)

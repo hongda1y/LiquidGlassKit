@@ -77,6 +77,94 @@ public extension View {
     }
 }
 
+// MARK: - Custom-content alerts
+
+/// A glass alert with your own content in place of the title and message: chips, a progress view, a
+/// picker. SwiftUI's system alert shows only text, so this is the kit's glass card on every version
+/// (native `glassEffect` on iOS 26), with the same buttons, fields, dimming and motion as
+/// `liquidGlassAlert`.
+///
+/// ```swift
+/// .liquidGlassAlert(isPresented: $choosingNote) {
+///     NotePicker(selection: $note)
+/// } actions: {
+///     Button("Cancel", role: .cancel) {}
+///     Button("Clock In") { clockIn() }
+/// }
+/// ```
+///
+/// No buttons in `actions`: none are shown (no OK button), so a progress alert stays until
+/// `isPresented` goes false. `dismissesOnBackgroundTap` closes it on a tap outside the card and runs
+/// the cancel button's action.
+public extension View {
+    func liquidGlassAlert<AlertContent: View, Actions: View>(
+        isPresented: Binding<Bool>,
+        dismissesOnBackgroundTap: Bool = false,
+        @ViewBuilder content: () -> AlertContent,
+        @ViewBuilder actions: () -> Actions
+    ) -> some View {
+        modifier(LiquidGlassCustomAlertModifier(
+            isPresented: isPresented, dismissesOnBackgroundTap: dismissesOnBackgroundTap,
+            alertContent: content(), actions: actions()
+        ))
+    }
+
+    /// A custom-content glass alert with no buttons, e.g. a progress alert.
+    func liquidGlassAlert<AlertContent: View>(
+        isPresented: Binding<Bool>,
+        @ViewBuilder content: () -> AlertContent
+    ) -> some View {
+        liquidGlassAlert(isPresented: isPresented, content: content) { EmptyView() }
+    }
+}
+
+struct LiquidGlassCustomAlertModifier<AlertContent: View, Actions: View>: ViewModifier {
+    @Binding var isPresented: Bool
+    let dismissesOnBackgroundTap: Bool
+    let alertContent: AlertContent
+    let actions: Actions
+
+    @Environment(\.liquidGlassRendering) private var rendering
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func body(content: Content) -> some View {
+        content.background(
+            GlassModalPresenter(isPresented: $isPresented, colorScheme: colorScheme, overlay: overlay)
+        )
+    }
+
+    private var overlay: some View {
+        GlassAlertOverlay(
+            header: alertContent, actions: actions,
+            addsOKButton: false, dismissesOnBackgroundTap: dismissesOnBackgroundTap
+        )
+        .glassModalEnvironment(
+            colorScheme: colorScheme, layoutDirection: layoutDirection, locale: locale,
+            dynamicTypeSize: dynamicTypeSize, rendering: rendering
+        )
+    }
+}
+
+extension View {
+    /// The overlay is its own view tree: it gets the presenting place's environment passed on.
+    func glassModalEnvironment(
+        colorScheme: ColorScheme,
+        layoutDirection: LayoutDirection,
+        locale: Locale,
+        dynamicTypeSize: DynamicTypeSize,
+        rendering: LiquidGlassRendering
+    ) -> some View {
+        environment(\.colorScheme, colorScheme)
+            .environment(\.layoutDirection, layoutDirection)
+            .environment(\.locale, locale)
+            .environment(\.dynamicTypeSize, dynamicTypeSize)
+            .environment(\.liquidGlassRendering, rendering)
+    }
+}
+
 // MARK: - Confirmation dialogs
 
 /// Glass confirmation dialogs (action sheets), shaped like SwiftUI's `.confirmationDialog(…)`.
@@ -202,19 +290,20 @@ struct LiquidGlassAlertModifier<Actions: View, Message: View>: ViewModifier {
 
     /// The overlay is its own view tree: it gets this place's environment passed on.
     private var overlay: some View {
-        overlayContent
-            .environment(\.colorScheme, colorScheme)
-            .environment(\.layoutDirection, layoutDirection)
-            .environment(\.locale, locale)
-            .environment(\.dynamicTypeSize, dynamicTypeSize)
-            .environment(\.liquidGlassRendering, rendering)
+        overlayContent.glassModalEnvironment(
+            colorScheme: colorScheme, layoutDirection: layoutDirection, locale: locale,
+            dynamicTypeSize: dynamicTypeSize, rendering: rendering
+        )
     }
 
     @ViewBuilder
     private var overlayContent: some View {
         switch style {
         case .alert:
-            GlassAlertOverlay(title: title, actions: actions, message: message, hasMessage: hasMessage)
+            GlassAlertOverlay(
+                header: GlassAlertTitle(title: title, message: message, hasMessage: hasMessage),
+                actions: actions, addsOKButton: true, dismissesOnBackgroundTap: false
+            )
         case .dialog(let visibility):
             // `.automatic` shows the title when there's a message, as the system dialog does on iPhone.
             let showsTitle = visibility == .visible || (visibility == .automatic && hasMessage)
@@ -251,7 +340,7 @@ final class GlassModalModel: ObservableObject {
     }
 }
 
-private struct GlassModalRoot<Overlay: View>: View {
+struct GlassModalRoot<Overlay: View>: View {
     @ObservedObject var model: GlassModalModel
     let overlay: Overlay
 
@@ -261,7 +350,7 @@ private struct GlassModalRoot<Overlay: View>: View {
 }
 
 /// Sits behind the view with the modifier: finds its window and adds, updates and removes the overlay.
-private struct GlassModalPresenter<Overlay: View>: UIViewRepresentable {
+struct GlassModalPresenter<Overlay: View>: UIViewRepresentable {
     @Binding var isPresented: Bool
     let colorScheme: ColorScheme
     let overlay: Overlay

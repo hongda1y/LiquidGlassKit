@@ -32,6 +32,9 @@ public struct LiquidGlass: Equatable {
     /// Below iOS 26: whether the glass casts its soft shadow. Off for glass whose edges sit off-screen
     /// (sheets), where the shadow is never seen but would still be drawn.
     var castsShadow = true
+    /// Below iOS 26 and on glass buttons: only the tint, as a flat fill — no rim, edge glow, outline,
+    /// shadow or frost. The press zoom, stretch and light stay. iOS 26's alert buttons look like this.
+    var isFlat = false
 
     /// Whether the glass is tinted at all, by a colour or by the environment's tint.
     var isTinted: Bool { tintColor != nil || usesEnvironmentTint }
@@ -66,6 +69,15 @@ public struct LiquidGlass: Equatable {
     var resolvedForButton: LiquidGlass {
         var copy = self
         if copy.usesLiveBlur == nil { copy.usesLiveBlur = false }
+        return copy
+    }
+
+    /// A flat fill of the tint (see `isFlat`).
+    func flat() -> LiquidGlass {
+        var copy = self
+        copy.isFlat = true
+        copy.usesLiveBlur = false
+        copy.castsShadow = false
         return copy
     }
 

@@ -13,9 +13,6 @@ public struct LiquidGlassMenuLayout: Equatable {
     public static let preferredWidth: CGFloat = 250
     /// Distance from the safe area's edges.
     public static let margin: CGFloat = 8
-    /// Opens downward whenever at least this much room is below, even if there's more above.
-    public static let comfortableHeight: CGFloat = 260
-
     public var opensDownward: Bool
     /// The panel's x and width, and the band it may fill vertically (it hugs the top of the band when
     /// opening downward, the bottom when opening upward).
@@ -35,7 +32,8 @@ public struct LiquidGlassMenuLayout: Equatable {
         let bottomOfBand = max(min(labelFrame.maxY, maxY), minY)
         let roomBelow = maxY - topOfBand
         let roomAbove = bottomOfBand - minY
-        opensDownward = roomBelow >= Self.comfortableHeight || roomBelow >= roomAbove
+        // Toward the side with more room, as iOS 26 does (a button 60 % down the screen opens upward).
+        opensDownward = roomBelow >= roomAbove
         region = opensDownward
             ? CGRect(x: originX, y: topOfBand, width: width, height: max(0, roomBelow))
             : CGRect(x: originX, y: minY, width: width, height: max(0, roomAbove))

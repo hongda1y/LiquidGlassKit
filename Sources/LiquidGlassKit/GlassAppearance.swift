@@ -65,6 +65,9 @@ public struct GlassAppearance: Equatable {
         if glass.usesLiveBlur == false {
             appearance.applyStaticFill(isDark: isDark, isTinted: glass.isTinted)
         }
+        if glass.isFlat {
+            appearance.applyFlat()
+        }
         if reduceTransparency {
             appearance.usesSolidFallback = true
             appearance.usesLiveBlur = false
@@ -90,6 +93,18 @@ public struct GlassAppearance: Equatable {
         // Under a tint the frost is only the base a light tint (a 12 % badge colour) sits on; a strong
         // tint (prominent buttons) covers most of it, so half is enough not to wash the colour out.
         fillOpacity = isTinted ? frost * 0.5 : frost
+    }
+
+    /// Only the tint, at full strength: the tint colour carries its own opacity (see `LiquidGlass.isFlat`).
+    mutating func applyFlat() {
+        usesLiveBlur = false
+        blurIntensity = 0
+        fillOpacity = 0
+        tintOpacity = 1
+        rimOpacity = 0
+        outlineOpacity = 0
+        edgeGlowOpacity = 0
+        shadowOpacity = 0
     }
 
     /// Maps a touch location to a point inside the glass, clamped to its bounds; the centre for an empty size.

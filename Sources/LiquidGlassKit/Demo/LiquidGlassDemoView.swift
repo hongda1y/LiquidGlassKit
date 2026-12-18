@@ -279,21 +279,50 @@ public struct LiquidGlassDemoView: View {
 // MARK: - Demo pieces
 
 /// Glass alerts and the confirmation dialog: the alert grows in, the dialog rises from the bottom.
+/// Also the context menu: a card that is a button (a long press must not count as a tap).
 private struct DemoAlerts: View {
     @State private var showsAlert = false
     @State private var showsFieldAlert = false
     @State private var showsDialog = false
+    @State private var showsLongPair = false
+    @State private var showsThree = false
+    @State private var cardTaps = 0
     @State private var name = ""
 
     var body: some View {
-        HStack(spacing: 12) {
-            Button("Alert") { showsAlert = true }
-                .liquidGlassButtonStyle()
-            Button("Text field") { showsFieldAlert = true }
-                .liquidGlassButtonStyle()
-            Button("Dialog") { showsDialog = true }
-                .liquidGlassButtonStyle()
-            Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Button("Alert") { showsAlert = true }
+                    .liquidGlassButtonStyle()
+                Button("Text field") { showsFieldAlert = true }
+                    .liquidGlassButtonStyle()
+                Button("Dialog") { showsDialog = true }
+                    .liquidGlassButtonStyle()
+                Spacer(minLength: 0)
+            }
+            // Long action titles: two that don't fit side by side, and four with one too long for a row.
+            HStack(spacing: 12) {
+                Button("2 long") { showsLongPair = true }
+                    .liquidGlassButtonStyle()
+                Button("4 actions") { showsThree = true }
+                    .liquidGlassButtonStyle()
+                Spacer(minLength: 0)
+            }
+            contextMenuCard
+        }
+        .liquidGlassAlert("Unsaved Changes", isPresented: $showsLongPair) {
+            Button("Keep Editing Request", role: .cancel) {}
+            Button("Discard All Changes", role: .destructive) {}
+        } message: {
+            Text("You have unsaved changes. What would you like to do?")
+        }
+        .liquidGlassAlert("Submit Leave Request?", isPresented: $showsThree) {
+            Button("Send to My Manager and the HR Department for Approval") {}
+            Button("Save as Draft") {}
+            Button("Cancel", role: .cancel) {}
+            Button("Discard", role: .destructive) {}
+        } message: {
+            Text("Choose what to do with this request.")
         }
         .liquidGlassAlert("Delete Leave Request?", isPresented: $showsAlert) {
             Button("Cancel", role: .cancel) {}
@@ -314,6 +343,40 @@ private struct DemoAlerts: View {
             Button("Remove Attachment", role: .destructive) {}
         } message: {
             Text("Choose what to attach to the message.")
+        }
+    }
+}
+
+private extension DemoAlerts {
+    var contextMenuCard: some View {
+        Button { cardTaps += 1 } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "doc.text.fill")
+                    .font(.title2)
+                    .foregroundStyle(.blue)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Annual leave · 3 days")
+                        .font(.headline)
+                    Text("Long-press for actions · tapped \(cardTaps)×")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .liquidGlassContextMenu {
+            Button {} label: { Label("Edit", systemImage: "pencil") }
+            Button {} label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+            Button {} label: { Label("Share", systemImage: "square.and.arrow.up") }
+            Divider()
+            Button(role: .destructive) {} label: { Label("Cancel Request", systemImage: "trash") }
         }
     }
 }

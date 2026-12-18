@@ -98,3 +98,47 @@ private struct LiquidGlassZoomTransitionModifier<ID: Hashable>: ViewModifier {
         }
     }
 }
+
+// MARK: - Leading title item
+
+/// A custom title (a greeting, an avatar) at the leading edge of the bar, where iOS 26 puts the
+/// principal item of a bar with `.toolbarRole(.editor)`. Use it in place of a principal item.
+///
+/// ```swift
+/// .toolbar {
+///     LiquidGlassLeadingTitle { ProfileHeader() }
+/// }
+/// .toolbarRole(.editor)
+/// ```
+///
+/// iOS 26+: a `.principal` item (the editor role moves it to the leading edge). Below it the editor
+/// role leaves the principal item centred, so the content goes in the leading slot instead and an
+/// empty principal item keeps the screen's navigation title from showing in the middle.
+public struct LiquidGlassLeadingTitle<Content: View>: ToolbarContent {
+    private let content: Content
+
+    public init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    public var body: some ToolbarContent {
+        ToolbarItem(placement: Self.usesPrincipal ? .principal : .navigationBarLeading) {
+            content
+        }
+        if !Self.usesPrincipal {
+            // Takes the centre so the screen's navigation title doesn't show there.
+            ToolbarItem(placement: .principal) {
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private static var usesPrincipal: Bool {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) { return true }
+        #endif
+        return false
+    }
+}

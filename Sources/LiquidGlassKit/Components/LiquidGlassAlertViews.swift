@@ -5,36 +5,64 @@ import UIKit
 
 // MARK: - Look
 
-/// The numbers behind the glass alert and dialog, in one place for tuning against iOS 26.
+/// The numbers behind the glass alert and dialog, measured from iOS 26's system alert on an iPhone 17
+/// Pro simulator (3× screenshots and per-frame recordings, light mode).
 public enum LiquidGlassAlertLook {
     /// The alert card's width; at accessibility text sizes it may grow to `alertMaxWidthLargeText`.
-    public static let alertWidth: CGFloat = 300
+    public static let alertWidth: CGFloat = 320
     public static let alertMaxWidthLargeText: CGFloat = 500
-    /// Buttons sit `buttonInset` in from the card's edge and are `buttonHeight` tall, so their capsule
-    /// ends are concentric with the card's corners (`buttonInset + buttonHeight / 2`).
+    /// Buttons and text fields are `buttonHeight` tall and sit `buttonInset` in from the card's sides and
+    /// bottom, `buttonSpacing` apart.
     public static let buttonHeight: CGFloat = 48
-    public static let buttonInset: CGFloat = 10
-    public static var cardCornerRadius: CGFloat { buttonInset + buttonHeight / 2 }
-    public static let textPadding: CGFloat = 22
+    public static let buttonInset: CGFloat = 16
+    public static let buttonSpacing: CGFloat = 8
+    public static let cardCornerRadius: CGFloat = 35
+    /// A label too long for an alert button first widens the alert, up to `screenMargin` from the
+    /// screen's sides, then shrinks to fit on one line, down to `minimumLabelScale` (iOS 26 does both).
+    public static let screenMargin: CGFloat = 18
+    public static let buttonLabelPadding: CGFloat = 12
+    public static let minimumLabelScale: CGFloat = 0.5
+    /// The title and message: in from the card's sides, and below its top edge.
+    public static let textPadding: CGFloat = 30
+    public static let textTopPadding: CGFloat = 25
+    public static let titleMessageSpacing: CGFloat = 7
     /// The dialog's width on iPad and in landscape.
     public static let dialogMaxWidth: CGFloat = 420
     public static let dialogCancelHeight: CGFloat = 56
-    /// The alert grows from this scale while fading in, and shrinks a little toward it while fading out.
-    public static let alertHiddenScale: CGFloat = 0.86
-    public static let alertClosingScale: CGFloat = 0.94
+    /// The alert starts a little larger and settles into place while fading in (no bounce), and shrinks
+    /// toward `alertClosingScale` while fading out.
+    public static let alertHiddenScale: CGFloat = 1.1
+    public static let alertClosingScale: CGFloat = 0.85
 
     public static func backdropOpacity(isDark: Bool) -> Double { isDark ? 0.45 : 0.2 }
     /// A wash under the card's content over the glass, so text on a busy screen stays readable.
     static func cardWash(isDark: Bool) -> Color {
-        Color(white: isDark ? 0.1 : 1, opacity: isDark ? 0.35 : 0.45)
+        // Measured against iOS 26: its card reads ~7 % white in dark mode, ~92 % in light.
+        Color(white: isDark ? 0 : 1, opacity: isDark ? 0.4 : 0.35)
+    }
+    /// The flat grey of the buttons and text fields (iOS 26: no rim, no frost).
+    /// Measured on iOS 26's card: ~28 % grey in light mode (`systemFill` is 20 %), ~26 % in dark.
+    static var controlFill: Color {
+        Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 120 / 255, green: 120 / 255, blue: 128 / 255, alpha: 0.26)
+                : UIColor(red: 120 / 255, green: 120 / 255, blue: 128 / 255, alpha: 0.28)
+        })
     }
 
-    /// The alert's pop: a quick spring with a little give, like the glass press.
-    static var alertOpenAnimation: Animation { .spring(response: 0.38, dampingFraction: 0.74) }
+    /// Opening: the card settles from `alertHiddenScale` in ~0.3 s without overshooting...
+    static var alertScaleInAnimation: Animation { .spring(response: 0.34, dampingFraction: 1) }
+    /// ...and is mostly opaque within ~0.08 s.
+    static var alertFadeInAnimation: Animation { .easeOut(duration: 0.12) }
+    /// The screen dims more slowly than the card appears.
+    static var dimInAnimation: Animation { .easeOut(duration: 0.28) }
+    /// Closing: the card shrinks and fades in ~0.18 s; the dimming lifts in ~0.24 s.
+    static var alertCloseAnimation: Animation { .easeOut(duration: 0.2) }
+    static var dimOutAnimation: Animation { .easeOut(duration: 0.24) }
     /// The dialog's rise: a little slower, settling without a bounce.
     static var dialogOpenAnimation: Animation { .spring(response: 0.42, dampingFraction: 0.86) }
     static var closeAnimation: Animation { .spring(response: 0.3, dampingFraction: 1) }
-    /// When the overlay is removed after closing (the close spring has settled by then).
+    /// When the overlay is removed after closing (the close animations have finished by then).
     static let closeDuration: TimeInterval = 0.32
 }
 
@@ -54,6 +82,8 @@ struct GlassAlertCounts: Equatable {
     var cancel = 0
     var others = 0
     var fields = 0
+    /// The widest button label at full size, on one line.
+    var labelWidth: CGFloat = 0
 
     var buttons: Int { cancel + others }
 }
@@ -66,6 +96,7 @@ private struct GlassAlertCountsKey: PreferenceKey {
         value.cancel += next.cancel
         value.others += next.others
         value.fields += next.fields
+        value.labelWidth = max(value.labelWidth, next.labelWidth)
     }
 }
 
@@ -123,11 +154,46 @@ struct GlassModalBackdrop: View {
 
 // MARK: - Alert
 
-struct GlassAlertOverlay<Actions: View, Message: View>: View {
+/// The alert's title and message, read by VoiceOver as one heading.
+struct GlassAlertTitle<Message: View>: View {
     let title: Text
-    let actions: Actions
     let message: Message
     let hasMessage: Bool
+
+    var body: some View {
+        Group {
+            if hasMessage {
+                VStack(alignment: .leading, spacing: LiquidGlassAlertLook.titleMessageSpacing) {
+                    title
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                    message
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                // iOS 26: a title with no message is regular weight and centred.
+                title
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The alert card over the dimmed screen. `header` is the title and message (`GlassAlertTitle`) or the
+/// caller's own content.
+struct GlassAlertOverlay<Header: View, Actions: View>: View {
+    let header: Header
+    let actions: Actions
+    /// No buttons in `actions`: add an OK button (as SwiftUI's alert does), or show none.
+    let addsOKButton: Bool
+    /// A tap outside the card closes it and runs the cancel button's action.
+    let dismissesOnBackgroundTap: Bool
 
     @EnvironmentObject private var model: GlassModalModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -138,14 +204,35 @@ struct GlassAlertOverlay<Actions: View, Message: View>: View {
 
     private typealias Look = LiquidGlassAlertLook
 
+    /// Whether the user can close it without the app: a button, or a tap outside.
+    private var isDismissible: Bool { counts.buttons > 0 || addsOKButton || dismissesOnBackgroundTap }
+    private var showsButtons: Bool { counts.buttons > 0 || addsOKButton }
+
+    /// 320 pt, or wider so the longest button label fits at full size (the padding around the card
+    /// caps it); the label shrinks if it still doesn't.
+    private var cardWidth: CGFloat {
+        let base = dynamicTypeSize.isAccessibilitySize ? Look.alertMaxWidthLargeText : Look.alertWidth
+        let needed = counts.labelWidth + 2 * (Look.buttonLabelPadding + Look.buttonInset)
+        return max(base, ceil(needed))
+    }
+
     var body: some View {
+        // Each part has its own curve (see `LiquidGlassAlertLook`), whatever transaction changed `isShown`.
         ZStack {
             GlassModalBackdrop(isShown: model.isShown)
+                .animation(model.isShown ? Look.dimInAnimation : Look.dimOutAnimation, value: model.isShown)
+                .onTapGesture {
+                    if dismissesOnBackgroundTap { model.cancel() }
+                }
             card
-                .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? Look.alertMaxWidthLargeText : Look.alertWidth)
+                .frame(maxWidth: cardWidth)
                 .scaleEffect(model.isShown ? 1 : (hasOpened ? Look.alertClosingScale : Look.alertHiddenScale))
+                .animation(model.isShown ? Look.alertScaleInAnimation : Look.alertCloseAnimation, value: model.isShown)
                 .opacity(model.isShown ? 1 : 0)
-                .padding(24)
+                .animation(model.isShown ? Look.alertFadeInAnimation : Look.alertCloseAnimation, value: model.isShown)
+                // The width is capped here, `screenMargin` from the screen's sides.
+                .padding(.horizontal, Look.screenMargin)
+                .padding(.vertical, 24)
         }
         .background(actions.glassAlertSlot(.counting).frame(width: 0, height: 0).accessibilityHidden(true))
         .onGlassAlertCounts { counts = $0 }
@@ -159,40 +246,38 @@ struct GlassAlertOverlay<Actions: View, Message: View>: View {
                 textAndFields
                 ScrollView { textAndFields }
             }
-            buttons
-                .padding(.horizontal, Look.buttonInset)
-                .padding(.bottom, Look.buttonInset)
+            if showsButtons {
+                buttons
+                    .padding(.horizontal, Look.buttonInset)
+                    .padding(.bottom, Look.buttonInset)
+            }
         }
         .background(shape.fill(Look.cardWash(isDark: colorScheme == .dark)))
         .liquidGlassEffect(.regular, in: shape)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape) { model.cancel() }
+        .accessibilityAction(.escape) {
+            if isDismissible { model.cancel() }
+        }
     }
 
     private var textAndFields: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            title
-                .font(.headline)
-                .foregroundStyle(.primary)
-                .accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: 0) {
+            header
                 .accessibilityFocused($isTitleFocused)
-            if hasMessage {
-                message
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
             if counts.fields > 0 {
-                VStack(spacing: 8) { actions.glassAlertSlot(.fields) }
-                    .padding(.top, 10)
+                // Fields line up with the buttons, not the text.
+                VStack(spacing: Look.buttonSpacing) { actions.glassAlertSlot(.fields) }
+                    .padding(.top, 18)
+                    .padding(.horizontal, Look.buttonInset - Look.textPadding)
             }
         }
         .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Look.textPadding)
-        .padding(.top, Look.textPadding)
-        .padding(.bottom, 18)
+        .padding(.top, Look.textTopPadding)
+        .padding(.bottom, showsButtons ? (counts.fields > 0 ? 20 : 18) : Look.textTopPadding)
     }
 
     @ViewBuilder
@@ -203,7 +288,7 @@ struct GlassAlertOverlay<Actions: View, Message: View>: View {
                 .buttonStyle(GlassAlertButtonLook(role: .cancel, isDialogCancel: false))
         } else if counts.buttons <= 2 {
             ViewThatFits(in: .horizontal) {
-                GlassAlertButtonRow(spacing: 8) {
+                GlassAlertButtonRow(spacing: Look.buttonSpacing) {
                     actions.glassAlertSlot(.cancel)
                     actions.glassAlertSlot(.others)
                 }
@@ -215,7 +300,7 @@ struct GlassAlertOverlay<Actions: View, Message: View>: View {
     }
 
     private var stackedButtons: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: Look.buttonSpacing) {
             actions.glassAlertSlot(.others)
             actions.glassAlertSlot(.cancel)
         }
@@ -224,7 +309,8 @@ struct GlassAlertOverlay<Actions: View, Message: View>: View {
     private func open() {
         // A turn later, once the counts are in and the card is laid out.
         DispatchQueue.main.async {
-            withAnimation(Look.alertOpenAnimation) { model.isShown = true }
+            // Animated by the curves on the backdrop and card.
+            model.isShown = true
             hasOpened = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { isTitleFocused = true }
         }
@@ -317,6 +403,7 @@ struct GlassDialogOverlay<Actions: View, Message: View>: View {
             card
             if counts.cancel > 0 {
                 actions.glassAlertSlot(.cancel)
+                    .labelStyle(.titleOnly)
             } else {
                 // The system dialog adds a Cancel button on iPhone when there's none.
                 Button { model.dismiss() } label: { Text("Cancel") }
@@ -340,8 +427,10 @@ struct GlassDialogOverlay<Actions: View, Message: View>: View {
         let shape = RoundedRectangle(cornerRadius: Look.cardCornerRadius, style: .continuous)
         let rows = VStack(spacing: 0) {
             header
-            VStack(spacing: 8) { actions.glassAlertSlot(.others) }
+            VStack(spacing: Look.buttonSpacing) { actions.glassAlertSlot(.others) }
                 .padding(Look.buttonInset)
+                // iOS 26 shows a dialog's labels without their icons.
+                .labelStyle(.titleOnly)
         }
         return ViewThatFits(in: .vertical) {
             rows
@@ -357,23 +446,26 @@ struct GlassDialogOverlay<Actions: View, Message: View>: View {
     @ViewBuilder
     private var header: some View {
         if title != nil || hasMessage {
-            VStack(spacing: 4) {
+            // iOS 26: like the alert's — a bold title over a grey message, leading.
+            VStack(alignment: .leading, spacing: Look.titleMessageSpacing) {
                 if let title {
                     title
-                        .font(.footnote.weight(.semibold))
+                        .font(.headline)
+                        .foregroundStyle(.primary)
                         .accessibilityAddTraits(.isHeader)
                 }
                 if hasMessage {
-                    message.font(.footnote)
+                    message
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
             }
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
+            .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 18)
-            .padding(.top, 16)
-            .padding(.bottom, 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Look.textPadding)
+            .padding(.top, Look.textTopPadding)
+            .padding(.bottom, 12)
             .accessibilityElement(children: .combine)
             .accessibilityFocused($isHeaderFocused)
         }
@@ -415,11 +507,22 @@ private struct GlassAlertAction: View {
 
     var body: some View {
         if slot == .counting {
-            Color.clear
-                .frame(width: 0, height: 0)
-                .preference(
-                    key: GlassAlertCountsKey.self,
-                    value: isCancel ? GlassAlertCounts(cancel: 1) : GlassAlertCounts(others: 1)
+            // Laid out at its ideal size, never drawn: how wide the label wants to be.
+            configuration.label
+                .font(.body.weight(.medium))
+                .lineLimit(1)
+                .fixedSize()
+                .hidden()
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear.preference(
+                            key: GlassAlertCountsKey.self,
+                            value: GlassAlertCounts(
+                                cancel: isCancel ? 1 : 0, others: isCancel ? 0 : 1,
+                                labelWidth: proxy.size.width
+                            )
+                        )
+                    }
                 )
         } else if (slot == .cancel && isCancel) || (slot == .others && !isCancel) {
             Button(role: configuration.role) {
@@ -436,8 +539,8 @@ private struct GlassAlertAction: View {
     }
 }
 
-/// A glass capsule with the kit's press zoom and stretch. Alert and dialog buttons: a grey glass
-/// capsule on the card. The dialog's cancel button: its own regular glass, bold, under the card.
+/// A capsule with the kit's press zoom and stretch. Alert and dialog buttons: a flat grey capsule on
+/// the card (`LiquidGlass.flat()`). The dialog's cancel button: its own regular glass, bold, under the card.
 struct GlassAlertButtonLook: ButtonStyle {
     let role: ButtonRole?
     let isDialogCancel: Bool
@@ -453,15 +556,19 @@ private struct GlassAlertButtonBody: View {
     let isDialogCancel: Bool
 
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private typealias Look = LiquidGlassAlertLook
 
     var body: some View {
         configuration.label
-            .font(isDialogCancel ? .body.weight(.semibold) : .body)
+            .font(isDialogCancel ? .body.weight(.semibold) : .body.weight(.medium))
             .foregroundStyle(foreground)
             .multilineTextAlignment(.center)
-            .padding(.horizontal, 16)
+            // One line, shrinking to fit, as iOS 26 does; accessibility text sizes wrap instead.
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+            .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : Look.minimumLabelScale)
+            .padding(.horizontal, Look.buttonLabelPadding)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: isDialogCancel ? Look.dialogCancelHeight : Look.buttonHeight)
             .contentShape(Capsule())
@@ -469,7 +576,8 @@ private struct GlassAlertButtonBody: View {
     }
 
     private var glass: LiquidGlass {
-        let glass = isDialogCancel ? LiquidGlass.regular : LiquidGlass.regular.tint(Color(uiColor: .systemFill))
+        // iOS 26: a flat grey capsule on the card; the dialog's cancel button is its own glass.
+        let glass = isDialogCancel ? LiquidGlass.regular : LiquidGlass.regular.tint(Look.controlFill).flat()
         return glass.interactive(isEnabled)
     }
 
@@ -481,7 +589,7 @@ private struct GlassAlertButtonBody: View {
 
 // MARK: - Fields
 
-/// Alert text fields: a grey rounded field, shown only in the fields pass; the first takes the keyboard.
+/// Alert text fields: a grey capsule, shown only in the fields pass; the first takes the keyboard.
 struct GlassAlertFieldStyle: TextFieldStyle {
     // swiftlint:disable:next identifier_name
     func _body(configuration: TextField<Self._Label>) -> some View {
@@ -505,13 +613,11 @@ private struct GlassAlertField<Field: View>: View {
             field
                 .focused($isFocused)
                 .font(.body)
-                .padding(.horizontal, 14)
+                // iOS 26: a grey capsule as tall as the buttons.
+                .padding(.horizontal, 18)
                 .padding(.vertical, 8)
-                .frame(minHeight: 40)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color(uiColor: .tertiarySystemFill))
-                )
+                .frame(minHeight: LiquidGlassAlertLook.buttonHeight)
+                .background(Capsule().fill(LiquidGlassAlertLook.controlFill))
                 .onAppear {
                     guard model.claimAutofocus() else { return }
                     // After the alert starts growing, so the keyboard comes up with it.
